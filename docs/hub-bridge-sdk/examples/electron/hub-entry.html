@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小康管控中心</title>
+<style>
+  /* 管控中心嵌入式入口 UI —— 浅色卡片风格与管控中心一致(白底/圆角/主色 #3b82f6)
+     2026-12-21：支持自定义下载地址(默认后台地址)、下载暂停/继续+百分比、
+     点右上角 × 收缩到屏幕右侧边（点击小条再展开；收缩期间下载继续、小条上显示百分比）。 */
+  :root {
+    --bg: #ffffff;
+    --text: #1f2329;
+    --sub: #6b7280;
+    --line: #e7e9ee;
+    --accent: #3b82f6;
+    --accent-text: #ffffff;
+    --ok: #16a34a;
+    --err: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-app-region: drag;            /* 整卡可拖动(它是小窗) */
+    user-select: none;
+    overflow: hidden;
+  }
+  .wrap { height: 100%; display: flex; flex-direction: column; padding: 14px 18px 12px; gap: 8px; }
+  .head { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 36px; height: 36px; border-radius: 9px; object-fit: cover; display: block; }
+  .titles { display: flex; flex-direction: column; gap: 1px; }
+  .t1 { font-size: 15px; font-weight: 600; }
+  .t2 { font-size: 12px; color: var(--sub); }
+  .xbtn {
+    margin-left: auto; width: 24px; height: 24px; padding: 0; border: none; background: transparent;
+    color: var(--sub); font-size: 17px; line-height: 22px; border-radius: 6px; cursor: pointer;
+    -webkit-app-region: no-drag;
+  }
+  .xbtn:hover { background: #f0f2f5; color: var(--text); }
+  .desc { font-size: 12.5px; color: var(--sub); line-height: 1.65; }
+  .desc b { color: var(--text); font-weight: 600; }
+  .desc p { margin: 0; }
+  .desc p + p { margin-top: 2px; }
+  .dirrow { display: flex; align-items: center; gap: 8px; -webkit-app-region: no-drag; }
+  .dirrow label { flex: none; font-size: 12px; color: var(--sub); }
+  .dirrow input {
+    flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px;
+    background: #fafbfc; color: var(--text); font-family: inherit; font-size: 11.5px; outline: none;
+    user-select: text; -webkit-user-select: text; -webkit-app-region: no-drag;
+  }
+  .dirrow input:focus { border-color: var(--accent); background: #fff; }
+  .dirrow input:disabled { opacity: .6; }
+  /* 「浏览…」：选安装位置用的小按钮（放在输入框右边） */
+  .dirrow .browse {
+    flex: none; height: 28px; padding: 0 10px; border-radius: 7px; font-size: 12px;
+    border: 1px solid var(--line); background: #fff; color: var(--text); cursor: pointer;
+    -webkit-app-region: no-drag;
+  }
+  .dirrow .browse:hover { background: #f4f6fa; }
+  .progrow { display: none; align-items: center; gap: 8px; }
+  .progress { flex: 1; display: block; height: 6px; border-radius: 3px; background: #eef1f6; overflow: hidden; }
+  .progress > i { display: block; height: 100%; width: 0%; background: var(--accent); border-radius: 3px; transition: width .2s ease; }
+  .pct { flex: none; min-width: 44px; text-align: right; font-size: 12px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .state { font-size: 12px; display: none; line-height: 1.4; }
+  .state.ok { color: var(--ok); }
+  .state.err { color: var(--err); }
+  .spacer { flex: 1; }
+  .row { display: flex; justify-content: flex-end; gap: 10px; -webkit-app-region: no-drag; }
+  button {
+    height: 32px; padding: 0 16px; border-radius: 8px; font-size: 13px;
+    cursor: pointer; border: 1px solid var(--line); background: #fff; color: var(--text);
+    transition: background .12s ease, opacity .12s ease;
+  }
+  button:hover { background: #f4f6fa; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.primary:hover { background: #2f6fe0; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  /* ---- 收缩态：贴屏幕右侧边的小竖条（点击展开） ---- */
+  .dock { display: none; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px 0; }
+  body.collapsed { -webkit-app-region: no-drag; cursor: pointer; background: #ffffff; border: 1px solid #e2e7ee; border-radius: 10px; }
+  body.collapsed .wrap { display: none; }
+  body.collapsed .dock { display: flex; }
+  .dock-ic { width: 22px; height: 22px; border-radius: 5px; display: block; }
+  .dock-text { writing-mode: vertical-rl; text-orientation: upright; font-size: 12px; font-weight: 600; letter-spacing: 1px; color: var(--text); }
+  .dock-pct { font-size: 10.5px; font-weight: 700; color: var(--accent); min-height: 12px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <img class="logo" src="icon.png" alt="小康管控中心">
+      <div class="titles">
+        <span class="t1">小康管控中心</span>
+        <span class="t2">综合管理</span>
+      </div>
+      <button class="xbtn" id="btn-collapse" title="收缩到屏幕右侧（点击小条可展开）">×</button>
+    </div>
+    <div class="desc" id="desc">
+      <p><b>本操作需要先下载管控中心。</b>点「下载」会自动下载并解压好</p>
+      <p>（无需安装、不写注册表），完成后自动打开管控中心。</p>
+    </div>
+    <div class="dirrow">
+      <label for="dir">安装位置</label>
+      <input id="dir" type="text" spellcheck="false" autocomplete="off" placeholder="正在获取默认安装位置…">
+      <button id="btn-browse" class="browse" type="button">浏览…</button>
+    </div>
+    <div class="progrow" id="progrow">
+      <div class="progress" id="progress"><i id="bar"></i></div>
+      <span class="pct" id="pct">0%</span>
+    </div>
+    <div class="state" id="state"></div>
+    <div class="spacer"></div>
+    <div class="row">
+      <button id="btn-cancel">取消</button>
+      <button id="btn-download" class="primary">下载</button>
+    </div>
+  </div>
+  <div class="dock" id="dock" title="点击展开小康管控中心">
+    <img class="dock-ic" src="icon.png" alt="">
+    <span class="dock-text">小康管控中心</span>
+    <span class="dock-pct" id="dock-pct"></span>
+  </div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const desc = $('desc'), progrow = $('progrow'), bar = $('bar'), pctEl = $('pct'), state = $('state');
+  const btnCancel = $('btn-cancel'), btnDownload = $('btn-download'), btnCollapse = $('btn-collapse');
+  const dirInput = $('dir'), btnBrowse = $('btn-browse');
+  const dockPct = $('dock-pct'), dock = $('dock');
+  let downloading = false, paused = false, dirTouched = false, lastPct = 0, lastHasPct = true;
+
+  function setState(text, cls) {
+    state.textContent = text || '';
+    state.className = 'state' + (cls ? ' ' + cls : '');
+    state.style.display = text ? 'block' : 'none';
+  }
+  function showProgress(pct, known) {
+    progrow.style.display = 'flex';
+    const v = Math.max(0, Math.min(100, Number(pct) || 0));
+    const hasPct = known !== false;
+    bar.style.width = (hasPct ? v : 100) + '%';
+    // 服务器没给总长（分块传输）→ 不知道百分比，只显示 MB，别显示误导人的 0%
+    pctEl.textContent = hasPct ? (Math.floor(v) + '%') : '…';
+    lastPct = hasPct ? v : 0;
+    lastHasPct = hasPct;
+    dockPct.textContent = (downloading || paused) ? (hasPct ? Math.floor(v) + '%' : '…') : '';
+  }
+  function hideProgress() {
+    progrow.style.display = 'none';
+    dockPct.textContent = '';
+  }
+  function setInputsDisabled(dis) {
+    try { dirInput.disabled = !!dis; } catch { /* 忽略 */ }
+    try { btnBrowse.disabled = !!dis; } catch { /* 忽略 */ }
+  }
+
+  /* ⚠ 2026-12-21 用户定稿：卡片上**不显示下载地址**（自动用后台发布记录里的地址）。
+     下载地址要换时走后台「版本发布」，软件侧不再暴露入口。 */
+
+  // 默认安装位置：软件目录上一级\XiaoKangHub（与原来完全一致的落位逻辑），用户可改
+  try {
+    window.hubEntry.getDefaultDir().then((r) => {
+      if (dirTouched) return;
+      if (r && r.dir) { dirInput.value = r.dir; dirInput.placeholder = '管控中心安装目录'; }
+      else { dirInput.placeholder = (r && r.error ? r.error + '，' : '') + '请手动填写安装位置（绝对路径）'; }
+    }).catch(() => { /* 忽略 */ });
+  } catch { /* 忽略 */ }
+  dirInput.addEventListener('input', () => { dirTouched = true; });
+  btnBrowse.addEventListener('click', async () => {
+    try {
+      const r = await window.hubEntry.pickDir(String(dirInput.value || ''));
+      if (r && r.ok && r.dir) { dirInput.value = r.dir; dirTouched = true; }
+      else if (r && r.error) setState(r.error, 'err');
+    } catch (e) { setState('选目录失败：' + ((e && e.message) || e), 'err'); }
+  });
+
+  btnCollapse.addEventListener('click', () => { try { window.hubEntry.collapse(); } catch { /* 忽略 */ } });
+  dock.addEventListener('click', () => { try { window.hubEntry.expand(); } catch { /* 忽略 */ } });
+  btnCancel.addEventListener('click', () => { try { window.hubEntry.cancel(); } catch { /* 忽略 */ } });
+
+  async function togglePause() {
+    if (!downloading) return;
+    try {
+      if (paused) {
+        const r = await window.hubEntry.resume();
+        if (r && r.ok) { paused = false; btnDownload.textContent = '暂停'; setState('正在下载…', ''); }
+      } else {
+        const r = await window.hubEntry.pause();
+        if (r && r.ok) { paused = true; btnDownload.textContent = '继续'; setState('已暂停 · ' + Math.floor(lastPct) + '%', ''); }
+      }
+    } catch { /* 忽略 */ }
+  }
+
+  btnDownload.addEventListener('click', async () => {
+    if (downloading) { await togglePause(); return; }
+    // 安装位置：用户可自选（留空 = 用默认落位逻辑）
+    const dir = String(dirInput.value || '').trim();
+    downloading = true; paused = false;
+    btnDownload.disabled = false; btnDownload.textContent = '暂停'; btnCancel.textContent = '取消';
+    setInputsDisabled(true);
+    desc.style.display = 'none';
+    showProgress(0);
+    setState('正在下载…', '');
+    try {
+      const r = await window.hubEntry.download({ dir });
+      downloading = false; paused = false;
+      if (r && r.ok && r.opened) {
+        // 后台已自动打开管控中心并关闭本窗(通常走不到这里)
+        hideProgress(); setState('已打开管控中心。', 'ok');
+        btnDownload.style.display = 'none';
+      } else if (r && r.ok) {
+        hideProgress();
+        setState('已下载完成，但自动打开失败——请手动再点一次「管控中心」。', 'ok');
+        btnDownload.style.display = 'none';
+      } else {
+        hideProgress(); setInputsDisabled(false);
+        desc.style.display = 'block';
+        setState('下载失败：' + ((r && r.error) || '未知错误') + '，请重试。', 'err');
+        btnDownload.disabled = false; btnDownload.textContent = '重试';
+        btnCancel.textContent = '关闭';
+      }
+    } catch (e) {
+      downloading = false; paused = false;
+      hideProgress(); setInputsDisabled(false);
+      desc.style.display = 'block';
+      setState('下载失败：' + (e && e.message || e), 'err');
+      btnDownload.disabled = false; btnDownload.textContent = '重试';
+      btnCancel.textContent = '关闭';
+    }
+  });
+
+  try {
+    window.hubEntry.onProgress((p) => {
+      if (!p) return;
+      if (p.phase === 'download') {
+        const known = p.total > 0;
+        showProgress(Number(p.pct) || 0, known);
+        if (!paused && downloading) {
+          const mb = known
+            ? ((p.received || 0) / 1048576).toFixed(1) + ' / ' + (p.total / 1048576).toFixed(1) + ' MB'
+            : ((p.received || 0) / 1048576).toFixed(1) + ' MB（服务器未给总大小）';
+          setState('正在下载… ' + mb, '');
+        }
+      }
+      if (p.phase === 'extract') {
+        setState('正在解压…', '');
+        btnDownload.disabled = true; btnDownload.style.display = 'none';
+        dockPct.textContent = '';
+      }
+      if (p.phase === 'opening') {
+        setState('正在打开管控中心…', ''); hideProgress(); btnDownload.style.display = 'none';
+      }
+    });
+  } catch { /* 忽略 */ }
+  try {
+    window.hubEntry.onCollapsed((flag) => {
+      document.body.classList.toggle('collapsed', !!flag);
+      dockPct.textContent = (flag && (downloading || paused)) ? Math.floor(lastPct) + '%' : '';
+    });
+  } catch { /* 忽略 */ }
+</script>
+</body>
+</html>

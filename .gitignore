@@ -1,0 +1,26 @@
+__pycache__/
+*.pyc
+build/
+dist/
+.workbuddy/
+*_bak*
+*.log
+_prev/
+
+# 打包产物 / WorkBuddy 画布文件（不入库）
+release/
+*.miora
+
+# 便携包由 parts/ 分片组装（bat），成品 zip 不入库
+desktopDock-portable.zip
+
+# 本地 junction 快捷方式（指向 dist，不入库）
+浮桌岛-app/
+浮桌岛-app
+# 抓取官网用的临时文件
+site_tmp.html
+app_page*.html
+css_tmp.txt
+js_tmp.txt
+img_list.txt
+sitemap_tmp.xml

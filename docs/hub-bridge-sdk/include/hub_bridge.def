@@ -1,0 +1,10 @@
+LIBRARY hub_bridge
+EXPORTS
+    hub_open
+    hub_auth
+    hub_backend
+    hub_state
+    hub_health
+    hub_call
+    hub_shutdown
+    hub_version

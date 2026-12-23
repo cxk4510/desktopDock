@@ -1,0 +1,2 @@
+# 批处理必须 CRLF（cmd 对 LF-only 括号块解析有坑）
+*.bat -text
